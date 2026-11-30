@@ -1,6 +1,8 @@
 """
 Fetch fingerprints from https://github.com/ooni/blocking-fingerprints
-Populate the fingerprints_dns and fingerprints_http tables atomically.
+Populate the replicated fingerprints_dns and fingerprints_http tables. Each
+run loads a temporary table and swaps it in with REPLACE PARTITION, which
+reaches every replica.
 
 Run by the hourly_updaters Airflow DAG (dags/updaters.py).
 """
@@ -16,6 +18,7 @@ from ...db.create_tables import (
     FINGERPRINT_COLUMN_NAMES,
     FINGERPRINT_SCOPES_DNS,
     FINGERPRINT_SCOPES_HTTP,
+    format_fingerprints_columns,
     format_fingerprints_create_query,
 )
 
@@ -51,15 +54,22 @@ def fetch_csv(url):
 
 def _fill_tmp_table(click, table_name: str, scopes: list, url: str) -> None:
     """
-    Recreate {table_name}_tmp and fill it from url. The live table is left
-    untouched until the caller EXCHANGEs it in.
+    Fill {table_name}_tmp, a TEMPORARY table of this connection, from url.
+    The replicated table is left untouched until the caller swaps the rows in.
     """
-    # Make sure the live table exists so the later EXCHANGE has something to
-    # swap against on a first-ever run.
+    # CREATE is DDL, so it needs ON CLUSTER to reach every replica; a no-op
+    # once the table exists.
     click.execute(format_fingerprints_create_query(table_name, scopes))
 
-    click.execute(f"DROP TABLE IF EXISTS {table_name}_tmp")
-    click.execute(format_fingerprints_create_query(f"{table_name}_tmp", scopes))
+    # TEMPORARY TABLE: scoped to this one connection, dropped automatically.
+    # REPLACE PARTITION needs the same columns and ORDER BY as the table.
+    click.execute(f"DROP TEMPORARY TABLE IF EXISTS {table_name}_tmp")
+    click.execute(
+        f"""CREATE TEMPORARY TABLE {table_name}_tmp
+        {format_fingerprints_columns(scopes)}
+        ENGINE = ReplacingMergeTree
+        ORDER BY name"""
+    )
     progress(f"{table_name}_tmp recreated")
 
     log.info(f"Ingesting {url}")
@@ -87,6 +97,12 @@ def update_fingerprints(clickhouse_url: str) -> None:
     _fill_tmp_table(click, "fingerprints_http", FINGERPRINT_SCOPES_HTTP, HTTP_URL)
 
     for table_name in ("fingerprints_dns", "fingerprints_http"):
-        log.info("Swapping tables")
-        click.execute(f"EXCHANGE TABLES {table_name}_tmp AND {table_name}")
+        log.info(f"Swapping {table_name}")
+        # No PARTITION BY, so the whole table is one partition, tuple().
+        # alter_sync=2 waits for every replica and fails with UNFINISHED if
+        # one is offline.
+        click.execute(
+            f"ALTER TABLE {table_name} REPLACE PARTITION tuple() FROM {table_name}_tmp "
+            "SETTINGS alter_sync = 2"
+        )
         progress(f"{table_name} ready")

@@ -184,10 +184,8 @@ an oversight.
 - `event_detector_changepoints`: emitted transitions.
 
 **Reference data**: externally maintained, refreshed by updater DAGs:
-`fingerprints_dns`, `fingerprints_http`, `citizenlab`, `asnmeta`. `citizenlab`
-and `asnmeta` are replicated on every node and refreshed via `ALTER TABLE ...
-REPLACE PARTITION`. The fingerprint tables are `EmbeddedRocksDB` and are
-swapped in atomically via `EXCHANGE TABLES`.
+`fingerprints_dns`, `fingerprints_http`, `citizenlab`, `asnmeta`. All four are
+replicated on every node and refreshed via `ALTER TABLE ... REPLACE PARTITION`.
 
 **Data quality**: `faulty_measurements`, written by the volume and
 time-inconsistency jobs.

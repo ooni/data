@@ -31,8 +31,11 @@ BasicType = Union[str, int, bool, datetime, float, dict]
 
 # Canonical DDL for the blocking-fingerprint tables.
 #
-# These are owned by tasks.updaters.fingerprints_updater, which recreates a
-# _tmp table and EXCHANGEs it in. Both the updater and make_create_queries()
+# These are owned by tasks.updaters.fingerprints_updater, which fills a
+# temporary table and swaps its rows in with REPLACE PARTITION, as the
+# citizenlab and asnmeta updaters do. They are replicated on every node of
+# oonidata_cluster: fastpath and the analysis read whichever node they are
+# connected to. Both the updater and make_create_queries()
 # below build their DDL from here so there is exactly one definition of the
 # schema: previously create_tables.py declared fingerprints_dns as an
 # ENGINE = URL(...) table with all-String columns while the updater declared it
@@ -60,22 +63,31 @@ FINGERPRINT_COLUMN_NAMES = [
 ]
 
 
-def format_fingerprints_create_query(table_name: str, scopes: List[str]) -> str:
+def format_fingerprints_columns(scopes: List[str]) -> str:
     scope_enum = ", ".join(f"'{s}' = {i}" for i, s in enumerate(scopes, start=1))
-    return f"""
-    CREATE TABLE IF NOT EXISTS {table_name} (
+    return f"""(
         name String,
-        scope Enum({scope_enum}),
+        scope Enum8({scope_enum}),
         other_names String,
         location_found String,
-        pattern_type Enum('full' = 1, 'prefix' = 2, 'contains' = 3, 'regexp' = 4),
+        pattern_type Enum8('full' = 1, 'prefix' = 2, 'contains' = 3, 'regexp' = 4),
         pattern String,
         confidence_no_fp UInt8,
         expected_countries String,
         source String,
         exp_url String,
         notes String
-    ) ENGINE = EmbeddedRocksDB PRIMARY KEY(name)
+    )"""
+
+
+def format_fingerprints_create_query(table_name: str, scopes: List[str]) -> str:
+    # ORDER BY name: one row per fingerprint name, as the EmbeddedRocksDB
+    # table's PRIMARY KEY gave. No {shard}: a small table, like citizenlab.
+    return f"""
+    CREATE TABLE IF NOT EXISTS {table_name} ON CLUSTER oonidata_cluster
+    {format_fingerprints_columns(scopes)}
+    ENGINE = ReplicatedReplacingMergeTree('/clickhouse/{{cluster}}/tables/{{database}}/{table_name}', '{{replica}}')
+    ORDER BY name
     """
 
 

@@ -384,3 +384,47 @@ rejects.
 ALTER TABLE analysis_web_measurement ON CLUSTER oonidata_cluster
     DROP COLUMN IF EXISTS `analysis_rules_version`;
 ```
+
+---
+
+## 7. Make `fingerprints_dns` and `fingerprints_http` replicated
+
+**Introduced by:** "Replicate the fingerprint tables across the cluster"
+
+### Background
+
+The fingerprint tables were `EmbeddedRocksDB`, which has no replication: each
+node kept its own copy, and only the node the updater talks to was refreshed.
+In production on 2026-11-26, data1 had them, data2 had an older copy and data3
+had none: after a failover to data2, fastpath scores with stale fingerprints,
+and it can't use data3 at all.
+They are now `ReplicatedReplacingMergeTree`, refreshed with `REPLACE PARTITION`
+like `citizenlab` and `asnmeta`.
+
+### Fix
+
+The engine can't be changed in place. ooni/devops has the migration,
+`scripts/cluster-migration/migrations/002_fingerprints_replicated.sql`: it builds
+the replicated tables from data1's rows and swaps them in on every node, with no
+moment where a reader finds no table or an empty one. In this order:
+
+1. Pause the `hourly_updaters` DAG. The old updater `EXCHANGE`s a RocksDB
+   `_tmp` table with the live one, which would undo the migration on its node.
+2. Apply the migration on data1, where the updater writes.
+3. Deploy this version, then unpause `hourly_updaters`.
+
+Don't deploy this version first: its `CREATE TABLE ... ON CLUSTER` would make
+the replicated table on data3, which has none, at the Keeper path the migration
+uses, and the migration would then fail on data3.
+
+### Verify
+
+On every node, after the next `update_fingerprints` run:
+
+```sql
+SELECT engine, total_rows FROM system.tables
+WHERE database = currentDatabase() AND name LIKE 'fingerprints%';
+```
+
+Two rows, `ReplicatedReplacingMergeTree`, the same counts on each node, and no
+`fingerprints_*_tmp`.
