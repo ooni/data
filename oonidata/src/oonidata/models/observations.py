@@ -415,6 +415,9 @@ class HTTPMiddleboxObservation:
     hfm_failure: Optional[str] = None
     hfm_success: Optional[bool] = None
 
+'''The obs_middlebox table below differs from the obs_http_middlebox in that the obs_middlebox
+    table stores observations for the tls_middlebox family of experiments that uses ttl-limited
+    probes for network interference measurement'''
 @table_model(
     table_name="obs_middlebox",
     table_index=(
