@@ -480,14 +480,14 @@ class MiddleboxObservation:
     icmp_error: Optional[str] = None
     icmp_source_ip: Optional[str] = None
     icmp_source_ip_country_code: Optional[str] = None
-    icmp_source_ip_asn: Optional[str] = None
+    icmp_source_ip_asn: Optional[int] = None
     icmp_source_ip_asn_org: Optional[str] = None
     icmp_type: Optional[int] = None
     icmp_code: Optional[int] = None
     icmp_t0: Optional[float] = None
     icmp_t: Optional[float] = None
 
-    icmp_quote_protocol: Optional[str] = None
+    icmp_quote_protocol: Optional[int] = None
     icmp_quote_source_port: Optional[int] = None
     icmp_quote_destination_port: Optional[int] = None
     icmp_quote_tcp_sequence_number: Optional[int] = None

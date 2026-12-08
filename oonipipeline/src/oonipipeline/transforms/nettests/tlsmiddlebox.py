@@ -1,5 +1,6 @@
 import dataclasses
 import logging
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from typing import List, Tuple
 from oonidata.models.dataformats import maybe_binary_data_to_bytes
@@ -14,7 +15,7 @@ log = logging.getLogger("oonidata.transforms.tlsmiddlebox")
 class MiddleboxTransformer(MeasurementTransformer):
     def make_observations(
         self, msmt: TLSMiddlebox
-    ) -> List[MiddleboxObservation]:
+    ) -> Tuple[List[MiddleboxObservation]]:
 
         middlebox_observations: List[MiddleboxObservation] = []
 
@@ -28,6 +29,10 @@ class MiddleboxTransformer(MeasurementTransformer):
         tls_observations = []
 
         for trace_idx, trace in enumerate(traces):
+            ip_and_port = urlsplit(f"//{trace.address}")
+            ip = ip_and_port.hostname
+            port = ip_and_port.port
+
             # TCP Trace
             if trace.tcp_traceroute is not None:
                 for iteration_idx, hop in enumerate(trace.tcp_traceroute.iterations or []):
@@ -36,6 +41,8 @@ class MiddleboxTransformer(MeasurementTransformer):
                         observation_idx=len(middlebox_observations),
                         probe_meta=self.probe_meta,
                         created_at=created_at,
+                        ip=ip,
+                        port=port,
                         trace_idx=trace_idx,
                         iteration_idx=iteration_idx,
                         ttl=hop.ttl,
@@ -59,6 +66,8 @@ class MiddleboxTransformer(MeasurementTransformer):
                         observation_idx=len(middlebox_observations),
                         probe_meta=self.probe_meta,
                         created_at=created_at,
+                        ip=ip,
+                        port=port,
                         trace_idx=trace_idx,
                         iteration_idx=iteration_idx,
                         ttl=hop.ttl,
@@ -82,6 +91,8 @@ class MiddleboxTransformer(MeasurementTransformer):
                         observation_idx=len(middlebox_observations),
                         probe_meta=self.probe_meta,
                         created_at=created_at,
+                        ip=ip,
+                        port=port,
                         trace_idx=trace_idx,
                         iteration_idx=iteration_idx,
                         ttl=hop.ttl,
@@ -104,6 +115,7 @@ class MiddleboxTransformer(MeasurementTransformer):
                         tls_observations=tls_observations,
                         dns_observations=dns_observations,
                         tcp_observations=tcp_observations,
+                        created_at=created_at,
                     )
 
         return observations

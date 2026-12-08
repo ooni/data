@@ -295,7 +295,7 @@ class TCPConnectStatus(BaseModel):
 @add_slots
 @dataclass
 class Quote(BaseModel):
-    protocol: Optional[str] = None
+    protocol: Optional[int] = None
     source_port: Optional[int] = None
     destination_port: Optional[int] = None
     tcp_sequence_number: Optional[int] = None
@@ -311,10 +311,10 @@ class ICMPError(BaseModel):
     error: Optional[str] = None
     source_ip: Optional[str] = None
     source_ip_country_code: Optional[str] = None
-    source_ip_asn: Optional[str] = None
+    source_ip_asn: Optional[int] = None
     source_ip_asn_org: Optional[str] = None
-    icmp_type: Optional[int] = None
-    icmp_code: Optional[int] = None
+    type: Optional[int] = None
+    code: Optional[int] = None
     quote: Optional[Quote] = None
     t0: Optional[float]= None
     t: Optional[float] = None

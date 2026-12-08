@@ -304,8 +304,8 @@ def measurement_to_icmp_observation(
         source_ip_country_code=icmp_error.source_ip_country_code,
         source_ip_asn=icmp_error.source_ip_asn,
         source_ip_asn_org=icmp_error.source_ip_asn_org,
-        icmp_type=icmp_error.icmp_type,
-        icmp_code=icmp_error.icmp_code,
+        icmp_type=icmp_error.type,
+        icmp_code=icmp_error.code,
 
         quote_protocol=icmp_error.quote.protocol if quote else None,
         quote_source_port =icmp_error.quote.source_port if quote else None,
@@ -533,6 +533,7 @@ def copy_icmp_fields(
     dst_obs.icmp_source_ip_asn = src_obs.source_ip_asn
     dst_obs.icmp_source_ip_asn_org = src_obs.source_ip_asn_org
     dst_obs.icmp_type = src_obs.icmp_type
+    dst_obs.icmp_code = src_obs.icmp_code
 
     dst_obs.icmp_quote_protocol = src_obs.quote_protocol
     dst_obs.icmp_quote_source_port = src_obs.quote_source_port
@@ -1201,6 +1202,7 @@ class MeasurementTransformer:
         tls_observations: List[Tuple[int, int, TLSObservation, str]],
         dns_observations: List[DNSObservation],
         tcp_observations: List[TCPObservation],
+        created_at: datetime,
     ) -> List[MiddleboxObservation]:
 
         icmp_by_hop = {(trace_idx, iteration_idx, trace_type): icmp_o for trace_idx, iteration_idx, icmp_o, trace_type in icmp_observations}
@@ -1224,6 +1226,7 @@ class MeasurementTransformer:
             obs = MiddleboxObservation(
                 measurement_meta=self.measurement_meta,
                 probe_meta=self.probe_meta,
+                created_at=created_at,
                 observation_idx=len(middlebox_observations),
             )
 
@@ -1240,7 +1243,10 @@ class MeasurementTransformer:
             obs = MiddleboxObservation(
                 measurement_meta=self.measurement_meta,
                 probe_meta=self.probe_meta,
+                created_at=created_at,
                 observation_idx=len(middlebox_observations),
+                ip=tcp_o.ip,
+                port=tcp_o.port,
             )
 
             maybe_set_middlebox_fields(
