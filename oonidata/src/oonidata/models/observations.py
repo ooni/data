@@ -456,7 +456,6 @@ class MiddleboxObservation:
     iteration_idx: Optional[int] = None
     trace_type: Optional[str] = None
     ttl: Optional[int] = None
-    iteration: Optional[int] = None
 
     # DNS related observation
     dns_query_type: Optional[str] = None
